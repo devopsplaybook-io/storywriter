@@ -13,7 +13,7 @@
 - [x] `tar.gz` stays the backup format (unchanged): full archive with manifest, re-importable
 - [x] Import is **atomic**: a failed import leaves no book rows, no media files and no temp directory; invalid archives return `400`
 - [x] Import validation: entry allow-list, extraction limits (count/size/gzip ratio), section tree checks, media MIME/magic-byte/size checks, traversal-safe filenames
-- [x] **Size budgets for manuscript exports**: total section content (title + content + AI notes) is capped at `EXPORT_MAX_CONTENT_BYTES` (default 20 MiB) and total embedded media at `EXPORT_MAX_TOTAL_MEDIA_BYTES` (default 100 MiB); exceeding either returns `413` instead of buffering an unbounded book
+- [x] **Size budgets for exports**: for every format — the manuscript formats **and** the `tar.gz` backup — total section content (title + content + AI notes) is capped at `EXPORT_MAX_CONTENT_BYTES` (default 20 MiB) and total embedded media at `EXPORT_MAX_TOTAL_MEDIA_BYTES` (default 100 MiB); exceeding either returns `413` instead of buffering an unbounded book. Because the backup honours the same budgets, every exported backup fits the import limits and can be re-imported.
 - [x] **Concurrency guard**: exports and imports run at most `IMPORT_EXPORT_CONCURRENCY` (default 2) per user; excess requests return `429`. For streamed exports (tar.gz, EPUB) the slot is held until the streamed response completes or fails (stream `close`/`error`, response `finish`/`close`); buffered exports (Markdown, DOCX) and every error path release it immediately. Release is idempotent, so double events cannot leak or double-free a slot.
 - [x] Property labels for `include=full` are gathered with **one bulk query** for the whole book instead of one query per section
 
@@ -82,7 +82,7 @@ fields fall back to defaults).
 Invalid archives are rejected with `400` and a descriptive error:
 
 - Only the documented entry names are allowed (plus `media/<mediaId>/<filename>`); links, unexpected directories and unknown entries are rejected.
-- Limits: max **5000 entries**, **200 MiB** total uncompressed, **10 MiB** per media file, **20 MiB** per JSON file, gzip decompression ratio ≤ **200**.
+- Limits: max **5000 entries**, **200 MiB** total uncompressed, **10 MiB** per media file, **20 MiB** per JSON file, gzip decompression ratio ≤ **200**. The `tar.gz` export is itself bounded by the content/media budgets above, so a freshly exported backup always fits these structural limits.
 - Section tree: unique ids, exactly one root, all parents resolvable, no cycles; `type` ∈ {text, container, media}; media references must exist in the archive.
 - Media metadata: unique ids, allow-listed MIME type (JPEG/PNG/GIF/WebP/SVG), safe single-segment filename, declared size must match the actual archive entry; file content must match its declared MIME type (magic bytes); HTML/SVG-content smuggling is rejected.
 - Traversal filenames (`../..`, absolute paths, backslashes, NUL bytes) are rejected; archive-provided names are never used as filesystem paths.
@@ -115,7 +115,7 @@ GET /api/books/:id/export?format=targz|markdown|docx|epub&include=content|full
   - `epub` — EPUB 3 e-book (`application/epub+zip`), rendered to a temporary file and **streamed** to the client so the archive is never fully buffered in memory.
 - `include` (default `content`, ignored for `targz`): `content` = manuscript only; `full` = manuscript with AI notes and section type labels per section.
 - Unknown `format`/`include` values return `400`; books over the content/media size budgets return `413`.
-- Response headers (`Content-Disposition` and `X-Filename`) carry a safe file name with the matching extension: `.tar.gz`, `.md`, `.docx` or `.epub`.
+- Response headers (`Content-Disposition` and `X-Filename`) carry a safe file name with the matching extension: `.tar.gz`, `.md`, `.docx` or `.epub`. Both headers are listed in the CORS `exposedHeaders`, so browser JS can read the name in a cross-origin deployment instead of falling back to a generic one.
 - Archive/stream errors never crash the process: the temp file is removed and the connection closed.
 
 ### Import
@@ -125,7 +125,7 @@ POST /api/books/import
 ```
 
 - Requires authentication.
-- Accepts a multipart file upload (`file` field), capped at 10 MiB compressed by `@fastify/multipart` (`413` when exceeded).
+- Accepts a multipart file upload (`file` field), capped at `IMPORT_MAX_UPLOAD_BYTES` (default **200 MiB**, matching the archive uncompressed cap; `413` when exceeded). Media file uploads remain capped at **10 MiB** per file (`MAX_MEDIA_FILE`), so every stored media file stays importable.
 - Concurrency-limited per user like exports (`429` when exceeded).
 - Returns `201 Created` with the new book JSON.
 - Invalid or hostile archives return `400`; unexpected failures return a stable `500` ("Import failed") and leave no traces.
@@ -151,4 +151,4 @@ POST /api/books/import
 - `marked` — markdown → HTML for the DOCX/EPUB renderers
 - `@turbodocx/html-to-docx` — HTML → DOCX Buffer for the DOCX renderer
 
-_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-11-03_
+_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-12-01_

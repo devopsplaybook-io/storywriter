@@ -104,7 +104,7 @@ Promise.resolve().then(async () => {
 
   await fastify.register(fastifyMultipart, {
     limits: {
-      fileSize: 10 * 1024 * 1024, // 10 MB
+      fileSize: config.IMPORT_MAX_UPLOAD_BYTES,
     },
   });
 

@@ -96,6 +96,7 @@ export interface TestServerOptions {
   trustProxy?: boolean;
   corsPolicyOrigin?: string;
   loginCodeEnabled?: boolean;
+  importMaxUploadBytes?: number;
   logger?: false | { level: string; stream: NodeJS.WritableStream };
 }
 
@@ -130,6 +131,8 @@ export class TestServer {
     this.config.CORS_POLICY_ORIGIN = options.corsPolicyOrigin ?? "";
     this.config.TRUST_PROXY = options.trustProxy === true;
     this.config.LOGIN_CODE_ENABLED = options.loginCodeEnabled === true;
+    this.config.IMPORT_MAX_UPLOAD_BYTES =
+      options.importMaxUploadBytes ?? this.config.IMPORT_MAX_UPLOAD_BYTES;
 
     const tracer = new StandardTracer(this.config);
     OTelSetTracer(tracer);
@@ -153,7 +156,7 @@ export class TestServer {
     RegisterSecurityHeaders(this.app);
     await RegisterCors(this.app, this.config);
     await this.app.register(fastifyMultipart, {
-      limits: { fileSize: 10 * 1024 * 1024 },
+      limits: { fileSize: this.config.IMPORT_MAX_UPLOAD_BYTES },
     });
     // Static web root with an index page, like App.ts serves the SPA; this
     // lets the security-headers and static-caching specs assert headers on

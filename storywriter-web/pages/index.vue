@@ -162,7 +162,11 @@ async function handleExport({ format, include }) {
   try {
     await booksStore.exportBook(book.id, format, include);
   } catch (e) {
-    alert(e.response?.data?.error || "Failed to export book");
+    alert(
+      e?.name === "ExportError"
+        ? e.message
+        : e?.response?.data?.error || "Failed to export book",
+    );
   } finally {
     exportingId.value = null;
   }

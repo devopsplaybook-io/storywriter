@@ -239,6 +239,105 @@ describe("Import/export flows", () => {
     }
   });
 
+  it("round-trips a backup larger than the old 10 MiB cap", async () => {
+    const book = await server.createBook(owner.token, "Big Backup");
+    const root = await server.getRootSection(owner.token, book.id);
+    const created = await server.inject("POST", "/api/sections", owner.token, {
+      bookId: book.id,
+      parentId: root.id,
+      type: "text",
+      title: "Intro",
+      content: "Start of a media-rich book.",
+    });
+    expect(created.statusCode).toBe(201);
+
+    // Two incompressible media files, each just under the 10 MiB per-media cap:
+    // their combined compressed size exceeds the old global 10 MiB upload cap.
+    const mediaCount = 2;
+    for (const name of ["one.png", "two.png"]) {
+      const buffer = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+        crypto.randomBytes(6 * 1024 * 1024 - 4),
+      ]);
+      const upload = await server.uploadMedia(
+        owner.token,
+        book.id,
+        name,
+        buffer,
+        "image/png",
+      );
+      expect(upload.statusCode).toBe(201);
+    }
+
+    const res = await server.inject(
+      "GET",
+      `/api/books/${book.id}/export?format=targz`,
+      owner.token,
+    );
+    expect(res.statusCode).toBe(200);
+    // PNG/JPEG do not compress: the archive itself is above the old 10 MiB cap.
+    expect(res.rawPayload.length).toBeGreaterThan(10 * 1024 * 1024);
+
+    const importRes = await server.app.inject(
+      multipartInjectOptions(
+        "/api/books/import",
+        owner.token,
+        "big-backup.tar.gz",
+        res.rawPayload,
+        "application/gzip",
+      ),
+    );
+    expect(importRes.statusCode).toBe(201);
+    const importedBook = JSON.parse(importRes.body);
+    expect(importedBook.name).toBe("Big Backup");
+
+    const mediaRes = await server.inject(
+      "GET",
+      `/api/books/${importedBook.id}/media`,
+      owner.token,
+    );
+    expect(mediaRes.statusCode).toBe(200);
+    expect(JSON.parse(mediaRes.body)).toHaveLength(mediaCount);
+  }, 60_000);
+
+  it("returns 413 when a targz backup exceeds EXPORT_MAX_CONTENT_BYTES", async () => {
+    const { book } = await seedBookWithChildAndMedia("Backup content too big");
+    const original = server.config.EXPORT_MAX_CONTENT_BYTES;
+    server.config.EXPORT_MAX_CONTENT_BYTES = 10;
+    try {
+      const res = await server.inject(
+        "GET",
+        `/api/books/${book.id}/export?format=targz`,
+        owner.token,
+      );
+      expect(res.statusCode).toBe(413);
+      expect(JSON.parse(res.body).error).toBe(
+        "Book too large to export as targz",
+      );
+    } finally {
+      server.config.EXPORT_MAX_CONTENT_BYTES = original;
+    }
+  });
+
+  it("returns 413 when a targz backup exceeds EXPORT_MAX_TOTAL_MEDIA_BYTES", async () => {
+    const { book } = await seedBookWithChildAndMedia("Backup media too big");
+    const original = server.config.EXPORT_MAX_TOTAL_MEDIA_BYTES;
+    server.config.EXPORT_MAX_TOTAL_MEDIA_BYTES = 1;
+    try {
+      const res = await server.inject(
+        "GET",
+        `/api/books/${book.id}/export?format=targz`,
+        owner.token,
+      );
+      expect(res.statusCode).toBe(413);
+      expect(JSON.parse(res.body).error).toBe(
+        "Book too large to export as targz",
+      );
+    } finally {
+      server.config.EXPORT_MAX_TOTAL_MEDIA_BYTES = original;
+    }
+  });
+
   it("rejects hostile archives with a 400 and imports nothing", async () => {
     // Path traversal entry
     const traversal = await BuildTarGz([
@@ -292,28 +391,6 @@ describe("Import/export flows", () => {
     const names = JSON.parse(books.body).map((b) => b.name);
     expect(names).not.toContain("Evil");
     expect(names).not.toContain("No manifest");
-  });
-
-  it("refuses an import larger than the multipart limit with 413", async () => {
-    // Random bytes do not compress, so the archive itself exceeds the 10MB
-    // multipart file limit configured in the test server.
-    const big = await BuildTarGz([
-      {
-        name: "pad.bin",
-        content: crypto.randomBytes(11 * 1024 * 1024),
-      },
-    ]);
-    const res = await server.app.inject(
-      multipartInjectOptions(
-        "/api/books/import",
-        owner.token,
-        "big.tar.gz",
-        big,
-        "application/gzip",
-      ),
-    );
-    expect(res.statusCode).toBe(413);
-    expect(JSON.parse(res.body).error).toBe("Archive too large");
   });
 
   it("lists versions without snapshots but with size, and serves the snapshot separately", async () => {
@@ -443,4 +520,39 @@ describe("Import/export flows", () => {
     expect(sectionPropertyQueries).toBeLessThanOrEqual(2);
     expect(total).toBeLessThan(30);
   }, 60_000);
+});
+
+describe("Import upload cap", () => {
+  let server: TestServer;
+  let owner: { id: string; token: string };
+
+  beforeAll(async () => {
+    server = new TestServer();
+    await server.init({ importMaxUploadBytes: 1024 });
+    const admin = await server.createUser("cap-admin", "admin");
+    owner = await server.createUser("cap-owner", "user", admin.token);
+  });
+
+  afterAll(async () => {
+    await server.close();
+    RateLimitResetForTests();
+  });
+
+  it("refuses an import larger than the configured multipart limit with 413", async () => {
+    // Random bytes do not compress, so the archive exceeds the tiny 1 KiB cap.
+    const big = await BuildTarGz([
+      { name: "pad.bin", content: crypto.randomBytes(4 * 1024) },
+    ]);
+    const res = await server.app.inject(
+      multipartInjectOptions(
+        "/api/books/import",
+        owner.token,
+        "big.tar.gz",
+        big,
+        "application/gzip",
+      ),
+    );
+    expect(res.statusCode).toBe(413);
+    expect(JSON.parse(res.body).error).toBe("Archive too large");
+  });
 });

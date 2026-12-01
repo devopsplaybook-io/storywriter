@@ -87,6 +87,24 @@ describe("Media routes", () => {
     expect(spoofed.statusCode).toBe(400);
   });
 
+  it("rejects a media file larger than the 10 MiB import limit with 413", async () => {
+    // The global multipart cap is sized for archive imports; media uploads keep
+    // an explicit 10 MiB per-file limit so every stored file stays importable.
+    const oversized = Buffer.concat([
+      Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+      Buffer.alloc(11 * 1024 * 1024),
+    ]);
+    const res = await server.uploadMedia(
+      user.token,
+      bookId,
+      "huge.png",
+      oversized,
+      "image/png",
+    );
+    expect(res.statusCode).toBe(413);
+    expect(JSON.parse(res.body).error).toBe("Media file too large");
+  });
+
   it("serves raster images inline with nosniff", async () => {
     const upload = await server.uploadMedia(
       user.token,

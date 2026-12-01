@@ -51,6 +51,10 @@ export class Config extends ConfigBase {
   public EXPORT_MAX_CONTENT_BYTES = 20 * 1024 * 1024;
   public EXPORT_MAX_TOTAL_MEDIA_BYTES = 100 * 1024 * 1024;
 
+  // Max compressed upload size for book import; matches the archive
+  // validator's uncompressed cap so any exported backup can be re-imported.
+  public IMPORT_MAX_UPLOAD_BYTES = 200 * 1024 * 1024;
+
   constructor() {
     super("storywriter-server");
 
@@ -87,6 +91,7 @@ export class Config extends ConfigBase {
     this.addConfigField({ field: "IMPORT_EXPORT_CONCURRENCY" });
     this.addConfigField({ field: "EXPORT_MAX_CONTENT_BYTES" });
     this.addConfigField({ field: "EXPORT_MAX_TOTAL_MEDIA_BYTES" });
+    this.addConfigField({ field: "IMPORT_MAX_UPLOAD_BYTES" });
   }
 
   public async reload(): Promise<void> {

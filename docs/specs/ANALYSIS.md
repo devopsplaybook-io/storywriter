@@ -55,7 +55,7 @@ LLM-powered book analysis provides AI-generated insights on structure, content q
 ## In-Editor AI Actions
 
 - [x] Explicit user-invoked actions on a text section: **Continue**, **Summarize**, **Improve** and **Brainstorm**.
-- [x] Actions use the book's attributes (story bible) as context; **Improve** rewrites the current selection when one exists, otherwise the whole content.
+- [x] Actions use the book's attributes (story bible) as context; **Improve** rewrites the current selection, including a selection made on the Edit tab and then kept after switching to the Preview or AI Notes tab. With no selection on the Edit tab it rewrites the whole content; with no recoverable selection off the Edit tab it does not widen the scope and asks the author to select text in the Edit tab first.
 - [x] Actions return text only and write nothing by themselves — the user chooses to insert the result at the cursor, save it to the AI notes, or discard it.
 
 ## API Endpoints
@@ -81,4 +81,4 @@ LLM-powered book analysis provides AI-generated insights on structure, content q
 - [x] Web UI: analysis panel with availability state, regeneration overlay and stale hint in `components/AnalysisViewer.vue`.
 - [x] Web UI: AI Notes tab and AI actions menu in `components/SectionEditor.vue`, markdown rendering via `marked`.
 
-_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-11-03_
+_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-12-01_

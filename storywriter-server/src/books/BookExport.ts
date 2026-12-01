@@ -11,6 +11,7 @@ import { Property } from "../model/Property";
 import { SafeJoin, IsSafePathSegment } from "../utils/SafePath";
 import { DbUtilsTransaction } from "../utils/DbTransaction";
 import { BookContentVersionBump } from "./BookContentVersion";
+import { ManuscriptTooLargeError } from "./BookManuscript";
 import { BooksDataGet, BooksDataAdd, BooksDataSetAccess } from "./BooksData";
 import {
   SectionsDataListByBook,
@@ -80,6 +81,28 @@ export async function BookExportRun(
   }
 
   const mediaItems = await MediaDataList(bookId);
+
+  // Apply the same content/media budgets as the manuscript formats so the
+  // backup archive always stays within the import limits (round-trippable).
+  const contentBytes = sections.reduce(
+    (sum, s) =>
+      sum +
+      Buffer.byteLength(s.title || "") +
+      Buffer.byteLength(s.content || "") +
+      Buffer.byteLength(s.analysis || ""),
+    0,
+  );
+  if (contentBytes > config.EXPORT_MAX_CONTENT_BYTES) {
+    throw new ManuscriptTooLargeError(
+      "Book content exceeds the export size limit",
+    );
+  }
+  const mediaBytes = mediaItems.reduce((sum, m) => sum + (m.size || 0), 0);
+  if (mediaBytes > config.EXPORT_MAX_TOTAL_MEDIA_BYTES) {
+    throw new ManuscriptTooLargeError(
+      "Book media exceeds the export size limit",
+    );
+  }
 
   // Normalize archive media names: never write a stored filename into the
   // archive unless it is a safe single path segment.

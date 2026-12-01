@@ -42,6 +42,9 @@ describe("Config", () => {
       expect(config.CORS_POLICY_ORIGIN).toBe("");
       // Cross-device login with a code is opt-in.
       expect(config.LOGIN_CODE_ENABLED).toBe(false);
+      // Import upload cap matches the archive uncompressed cap so any exported
+      // backup can be re-imported.
+      expect(config.IMPORT_MAX_UPLOAD_BYTES).toBe(200 * 1024 * 1024);
     });
 
     it("should read DATA_DIR from environment", () => {
