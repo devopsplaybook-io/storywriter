@@ -40,8 +40,9 @@ export async function BookAccessGet(
 
 /**
  * Require at least read (default) or write access to a book.
- * Sends 401 when unauthenticated, 403 when unauthorized and 404 when the book
- * is missing (unless the book object was resolved by the caller).
+ * Sends 401 when unauthenticated, 404 when the book is missing **or** the
+ * caller has no access (no existence leak), and 403 only when the caller can
+ * read the book but lacks the required write access.
  */
 export async function CheckBookAccess(
   req: any,
@@ -65,7 +66,7 @@ export async function CheckBookAccess(
   }
   const level = await BookAccessGet(req, target, user);
   if (!level) {
-    res.status(403).send({ error: "Access Denied" });
+    res.status(404).send({ error: "Book Not Found" });
     return false;
   }
   if (required === "write" && level === "read") {

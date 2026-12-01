@@ -200,7 +200,7 @@ describe("Import/export flows", () => {
       `/api/books/${book.id}/export`,
       outsider.token,
     );
-    expect(denied.statusCode).toBe(403);
+    expect(denied.statusCode).toBe(404);
   });
 
   it("returns 413 when the content exceeds EXPORT_MAX_CONTENT_BYTES", async () => {

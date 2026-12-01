@@ -78,57 +78,48 @@ export function IsUniqueViolation(err: unknown): boolean {
  * List the versions of a book with metadata only (no snapshot column, which
  * holds the whole book): listing 50 versions must not download the book 50
  * times. Snapshot sizes come back as the `size` field.
+ * A storage error propagates to the caller (500 at the route); an empty book
+ * still yields an empty list.
  */
 export async function VersionsDataListByBook(
   bookId: string,
 ): Promise<BookVersion[]> {
-  try {
-    const rows = await DbUtilsQuerySQL(
-      SQL_QUERIES.LIST_BY_BOOK_META[DbUtilsGetType()],
-      [bookId],
-    );
-    return rows.map((raw) => BookVersion.fromJson(raw));
-  } catch {
-    return [];
-  }
+  const rows = await DbUtilsQuerySQL(
+    SQL_QUERIES.LIST_BY_BOOK_META[DbUtilsGetType()],
+    [bookId],
+  );
+  return rows.map((raw) => BookVersion.fromJson(raw));
 }
 
 /**
  * Load one version with its full snapshot (snapshot endpoint, restore).
+ * A storage error propagates to the caller; a genuinely absent version
+ * returns null (404 at the route).
  */
 export async function VersionsDataGet(id: string): Promise<BookVersion> {
-  try {
-    const rows = await DbUtilsQuerySQL(
-      SQL_QUERIES.GET_BY_ID[DbUtilsGetType()],
-      [id],
-    );
-    if (rows.length === 0) {
-      return null;
-    }
-    return BookVersion.fromJson(rows[0]);
-  } catch {
+  const rows = await DbUtilsQuerySQL(SQL_QUERIES.GET_BY_ID[DbUtilsGetType()], [
+    id,
+  ]);
+  if (rows.length === 0) {
     return null;
   }
+  return BookVersion.fromJson(rows[0]);
 }
 
 /**
  * Load one version's metadata (no snapshot).
+ * A storage error propagates to the caller; a genuinely absent version
+ * returns null (404 at the route).
  */
-export async function VersionsDataGetMeta(
-  id: string,
-): Promise<BookVersion> {
-  try {
-    const rows = await DbUtilsQuerySQL(
-      SQL_QUERIES.GET_BY_ID_META[DbUtilsGetType()],
-      [id],
-    );
-    if (rows.length === 0) {
-      return null;
-    }
-    return BookVersion.fromJson(rows[0]);
-  } catch {
+export async function VersionsDataGetMeta(id: string): Promise<BookVersion> {
+  const rows = await DbUtilsQuerySQL(
+    SQL_QUERIES.GET_BY_ID_META[DbUtilsGetType()],
+    [id],
+  );
+  if (rows.length === 0) {
     return null;
   }
+  return BookVersion.fromJson(rows[0]);
 }
 
 function VersionMediaDir(config: Config, bookId: string, versionId: string) {
@@ -177,8 +168,9 @@ export async function VersionsDataCreate(
 
   // Hard-link media files into the version directory instead of duplicating
   // bytes; a copy is used when hard links are not possible (e.g. cross-device).
+  let versionMediaDir: string = null;
   if (mediaItems.length > 0) {
-    const versionMediaDir = VersionMediaDir(config, bookId, version.id);
+    versionMediaDir = VersionMediaDir(config, bookId, version.id);
     await fs.mkdir(versionMediaDir, { recursive: true });
     for (const media of mediaItems) {
       if (!IsSafePathSegment(media.id) || !IsSafePathSegment(media.filename)) {
@@ -202,7 +194,22 @@ export async function VersionsDataCreate(
     }
   }
 
-  await VersionsDataInsertWithRetry(version);
+  // A failed insert must not leave an orphaned version media directory behind:
+  // remove only this version's folder (best-effort) before rethrowing.
+  try {
+    await VersionsDataInsertWithRetry(version);
+  } catch (err) {
+    if (versionMediaDir) {
+      try {
+        await fs.remove(versionMediaDir);
+      } catch (cleanupErr) {
+        console.error(
+          `[VersionsData] Failed to remove orphaned version media dir ${version.id}: ${(cleanupErr as Error).message}`,
+        );
+      }
+    }
+    throw err;
+  }
 
   // Retention: keep only the newest VERSIONS_MAX_PER_BOOK versions.
   try {

@@ -122,7 +122,7 @@ export class BooksRoutes {
       }
       const permission = await BookAccessGet(req, book, user);
       if (!permission) {
-        return res.status(403).send({ error: "Access Denied" });
+        return res.status(404).send({ error: "Book Not Found" });
       }
       return res
         .status(200)
@@ -395,11 +395,11 @@ export class BooksRoutes {
         }
         if (!(await CheckBookAccess(req, res, req.params.id, "write", book)))
           return;
-        const version = await VersionsDataGet(req.params.versionId);
-        if (!version || version.bookId !== req.params.id) {
-          return res.status(404).send({ error: "Version Not Found" });
-        }
         try {
+          const version = await VersionsDataGet(req.params.versionId);
+          if (!version || version.bookId !== req.params.id) {
+            return res.status(404).send({ error: "Version Not Found" });
+          }
           await VersionsDataRestore(req.params.versionId, config);
           return res.status(200).send({ success: true });
         } catch (err) {

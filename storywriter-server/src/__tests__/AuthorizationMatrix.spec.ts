@@ -134,7 +134,7 @@ describe("Authorization matrix", () => {
             outsider.token,
           )
         ).statusCode,
-      ).toBe(403);
+      ).toBe(404);
     });
 
     it("allows readers, writers, owners and admins", async () => {
@@ -392,7 +392,7 @@ describe("Authorization matrix", () => {
             outsider.token,
           )
         ).statusCode,
-      ).toBe(403);
+      ).toBe(404);
       expect(
         (await server.inject("GET", `/api/books/${bookA.id}/versions`))
           .statusCode,
@@ -426,7 +426,7 @@ describe("Authorization matrix", () => {
             outsider.token,
           )
         ).statusCode,
-      ).toBe(403);
+      ).toBe(404);
 
       const res = await server.inject(
         "GET",
@@ -479,7 +479,7 @@ describe("Authorization matrix", () => {
             outsider.token,
           )
         ).statusCode,
-      ).toBe(403);
+      ).toBe(404);
       expect(
         (
           await server.inject(
@@ -849,7 +849,7 @@ describe("Authorization matrix", () => {
             outsider.token,
           )
         ).statusCode,
-      ).toBe(403);
+      ).toBe(404);
     });
   });
 });
