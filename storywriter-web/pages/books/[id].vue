@@ -860,18 +860,9 @@ async function handleDuplicate(id) {
     return;
   }
   try {
-    const copy = await sectionsStore.copy(
-      id,
-      section.parentId,
-      section.orderIndex + 1,
-    );
-    // Renumber siblings so the copy sits exactly after the original
-    const siblings = sectionsStore
-      .getChildren(section.parentId)
-      .filter((s) => s.id !== copy.id);
-    const origIndex = siblings.findIndex((s) => s.id === id);
-    siblings.splice(origIndex + 1, 0, copy);
-    await applyArrangement(section.parentId, siblings);
+    // The server assigns the copy position and shifts the siblings, so no
+    // client-side renumbering is needed here.
+    await sectionsStore.duplicate(id);
   } catch {
     toastsStore.error("Could not duplicate section.");
   }

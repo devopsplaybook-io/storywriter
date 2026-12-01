@@ -38,12 +38,16 @@ export class PropertiesRoutes {
       Body: { bookId: string; name: string; options?: string[] };
     }
     fastify.post<PostProperty>("/", async (req, res) => {
-      if (!(await CheckBookAccess(req, res, req.body.bookId, "write"))) return;
-      if (!req.body.name) {
+      const bookId = req.body?.bookId;
+      if (!bookId) {
+        return res.status(400).send({ error: "Missing: bookId" });
+      }
+      if (!(await CheckBookAccess(req, res, bookId, "write"))) return;
+      if (!req.body?.name) {
         return res.status(400).send({ error: "Missing: name" });
       }
       const property = new Property();
-      property.bookId = req.body.bookId;
+      property.bookId = bookId;
       property.name = req.body.name;
       property.options = req.body.options || [];
       await DbUtilsTransaction(async () => {
@@ -64,23 +68,25 @@ export class PropertiesRoutes {
         return res.status(404).send({ error: "Property Not Found" });
       }
       if (!(await CheckBookAccess(req, res, property.bookId, "write"))) return;
+      const body = req.body || {};
       const previousOptions = property.options;
       const previousName = property.name;
       const previousType = property.type;
-      if (req.body.name !== undefined) property.name = req.body.name;
-      if (req.body.options !== undefined) property.options = req.body.options;
+      if (body.name !== undefined) property.name = body.name;
+      if (body.options !== undefined) property.options = body.options;
+      const optionsChanged =
+        body.options !== undefined &&
+        JSON.stringify(property.options) !== JSON.stringify(previousOptions);
       const changed =
         property.name !== previousName ||
         property.type !== previousType ||
-        JSON.stringify(property.options) !== JSON.stringify(previousOptions);
+        optionsChanged;
       if (changed) {
         await DbUtilsTransaction(async () => {
           await PropertiesDataUpdate(property);
-          // Options were narrowed: remove assignments for removed types
-          if (
-            req.body.options !== undefined &&
-            req.body.options.length !== previousOptions.length
-          ) {
+          // Any options change (rename, same-length replacement, removal) can
+          // leave stale comma-separated values behind: keep only valid options.
+          if (optionsChanged) {
             await PropertiesDataCleanupSectionValues(
               property.id,
               property.options,
