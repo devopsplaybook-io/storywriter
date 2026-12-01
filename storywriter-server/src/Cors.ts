@@ -41,5 +41,9 @@ export async function RegisterCors(
       callback(null, !origin || allowedOrigins.includes(origin));
     },
     methods: "GET,PUT,POST,DELETE",
+    // Export responses carry the download filename in X-Filename (and
+    // Content-Disposition); expose them so cross-origin browser JS can read
+    // the name instead of falling back to a generic one.
+    exposedHeaders: ["X-Filename", "Content-Disposition"],
   });
 }

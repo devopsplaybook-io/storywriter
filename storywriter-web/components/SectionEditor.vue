@@ -127,19 +127,19 @@
       <div v-if="section.type === 'text'" class="text-editor-section">
         <div class="editor-toolbar-row">
           <div class="editor-tabs">
-            <button :class="{ active: tab === 'edit' }" @click="tab = 'edit'">
+            <button :class="{ active: tab === 'edit' }" @click="switchTab('edit')">
               <i class="bi bi-pencil" /> Edit
             </button>
             <button
               :class="{ active: tab === 'preview' }"
-              @click="tab = 'preview'"
+              @click="switchTab('preview')"
             >
               <i class="bi bi-eye" /> Preview
             </button>
             <button
               :class="{ active: tab === 'notes' }"
               title="AI notes for this section"
-              @click="tab = 'notes'"
+              @click="switchTab('notes')"
             >
               <i class="bi bi-stars" /> AI Notes
             </button>
@@ -238,10 +238,11 @@
             class="content-textarea"
             placeholder="Write your content in markdown..."
             :readonly="readOnly"
-            @blur="saveContent"
+            @blur="onContentBlur"
             @keydown="onTextareaKeydown"
             @input="onCaretMoved"
             @keyup="onCaretMoved"
+            @select="captureSelection"
           />
         </div>
         <div
@@ -421,6 +422,26 @@ let unregisterDraftFlush = null;
 const contentRef = ref(null);
 const aiMenu = ref(null);
 const tab = ref("edit");
+
+// Selection captured on the Edit-tab textarea so an AI "Improve" run from the
+// Preview/Notes tabs still targets what the author selected.
+const savedSelection = ref({ start: 0, end: 0 });
+
+function captureSelection() {
+  const el = contentRef.value;
+  if (!el) return;
+  savedSelection.value = { start: el.selectionStart, end: el.selectionEnd };
+}
+
+function onContentBlur() {
+  captureSelection();
+  saveContent();
+}
+
+function switchTab(next) {
+  if (tab.value === "edit") captureSelection();
+  tab.value = next;
+}
 
 const content = ref("");
 const analysis = ref("");
@@ -1001,6 +1022,27 @@ async function generateNotes() {
 
 async function runAiAction(actionId) {
   if (props.readOnly || !props.section || aiRunning.value) return;
+
+  // Improve works on the current selection when there is one. On the Edit tab
+  // that is the live textarea; on Preview/Notes the selection captured when
+  // leaving the Edit tab is used. Without a recoverable selection off the Edit
+  // tab, refuse instead of silently widening the scope to the whole section.
+  let selection;
+  if (actionId === "improve") {
+    const el = contentRef.value;
+    const len = content.value.length;
+    let start = el ? el.selectionStart : savedSelection.value.start;
+    let end = el ? el.selectionEnd : savedSelection.value.end;
+    start = Math.max(0, Math.min(start, len));
+    end = Math.max(start, Math.min(end, len));
+    if (start !== end) {
+      selection = content.value.slice(start, end);
+    } else if (!el && tab.value !== "edit") {
+      toastsStore.error("Select the text to improve in the Edit tab first.");
+      return;
+    }
+  }
+
   aiMenu.value?.removeAttribute("open");
   aiResultAction.value = actionId;
   aiResult.value = null;
@@ -1010,14 +1052,6 @@ async function runAiAction(actionId) {
   aiDialogOpen.value = true;
   aiRunning.value = true;
   try {
-    // Improve works on the current selection when there is one
-    let selection;
-    if (actionId === "improve") {
-      const el = contentRef.value;
-      if (el && el.selectionStart !== el.selectionEnd) {
-        selection = content.value.slice(el.selectionStart, el.selectionEnd);
-      }
-    }
     aiResult.value = await sectionsStore.runAiAction(
       props.section.id,
       actionId,

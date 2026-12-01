@@ -1,6 +1,24 @@
 import { acceptHMRUpdate, defineStore } from "pinia";
 import api from "../utils/api";
 
+/**
+ * Extract the server's `{ error }` message from a failed export response whose
+ * body was requested as a Blob (`responseType: "blob"`). Returns null when the
+ * body is missing or is not a JSON error payload.
+ */
+export async function ExtractExportErrorMessage(
+  data: unknown,
+): Promise<string | null> {
+  if (!data || typeof (data as Blob).text !== "function") return null;
+  try {
+    const parsed = JSON.parse(await (data as Blob).text());
+    const error = (parsed as { error?: unknown })?.error;
+    return typeof error === "string" && error ? error : null;
+  } catch {
+    return null;
+  }
+}
+
 export interface Book {
   id: string;
   name: string;
@@ -107,25 +125,40 @@ export const useBooksStore = defineStore("books", {
       format = "targz",
       include = "content",
     ) {
-      const res = await api.get(`/books/${bookId}/export`, {
-        responseType: "blob",
-        params: { format, include },
-      });
-      const url = window.URL.createObjectURL(res.data);
-      const a = document.createElement("a");
-      a.href = url;
-      const fallbackNames: Record<string, string> = {
-        targz: "book-export.tar.gz",
-        markdown: "book-export.md",
-        docx: "book-export.docx",
-        epub: "book-export.epub",
-      };
-      const filename = res.headers["x-filename"] || fallbackNames[format] || "book-export.tar.gz";
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      window.URL.revokeObjectURL(url);
+      try {
+        const res = await api.get(`/books/${bookId}/export`, {
+          responseType: "blob",
+          params: { format, include },
+        });
+        const url = window.URL.createObjectURL(res.data);
+        const a = document.createElement("a");
+        a.href = url;
+        const fallbackNames: Record<string, string> = {
+          targz: "book-export.tar.gz",
+          markdown: "book-export.md",
+          docx: "book-export.docx",
+          epub: "book-export.epub",
+        };
+        const filename = res.headers["x-filename"] || fallbackNames[format] || "book-export.tar.gz";
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        // Revoke on a short delay: revoking synchronously right after click()
+        // can cancel the download in Firefox/Safari.
+        setTimeout(() => window.URL.revokeObjectURL(url), 4000);
+      } catch (e) {
+        const responseData = (
+          e as { response?: { data?: unknown } } | null
+        )?.response?.data;
+        const message = await ExtractExportErrorMessage(responseData);
+        if (message) {
+          const err = new Error(message);
+          err.name = "ExportError";
+          throw err;
+        }
+        throw e;
+      }
     },
 
     async importBook(file: File): Promise<Book> {

@@ -23,6 +23,7 @@ import {
 } from "./MediaData";
 import { DbUtilsTransaction } from "../utils/DbTransaction";
 import { BookContentVersionBump } from "../books/BookContentVersion";
+import { IMPORT_LIMITS } from "../books/BookArchiveValidation";
 
 // Raster images can be shown inline; SVG can contain scripts so it is always
 // offered as a download. All responses carry nosniff.
@@ -140,7 +141,11 @@ export class MediaRoutes {
       const bookId = req.params.bookId;
       if (!(await CheckBookAccess(req, res, bookId, "write"))) return;
 
-      const data = await req.file();
+      // The global multipart cap is sized for archive imports; keep an explicit
+      // per-media limit so every stored file stays re-importable (MAX_MEDIA_FILE).
+      const data = await req.file({
+        limits: { fileSize: IMPORT_LIMITS.MAX_MEDIA_FILE },
+      });
       if (!data) {
         return res.status(400).send({ error: "No file uploaded" });
       }
@@ -153,7 +158,18 @@ export class MediaRoutes {
       }
 
       // Read file buffer and verify the content matches the declared type
-      const buffer = await data.toBuffer();
+      let buffer: Buffer;
+      try {
+        buffer = await data.toBuffer();
+      } catch (err) {
+        if (
+          (err as any)?.code === "FST_REQ_FILE_TOO_LARGE" ||
+          (err as Error).message?.includes("FST_REQ_FILE_TOO_LARGE")
+        ) {
+          return res.status(413).send({ error: "Media file too large" });
+        }
+        throw err;
+      }
       if (!MatchesMagicBytes(buffer, data.mimetype)) {
         return res.status(400).send({
           error: "Invalid file content. It does not match the declared type.",

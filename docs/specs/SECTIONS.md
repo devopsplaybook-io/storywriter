@@ -83,7 +83,7 @@ Sections are the structural building blocks of a book. They form a hierarchical 
 - [x] The title is edited inline with auto-save on blur.
 - [x] Content is edited in a textarea with monospace font, saved on blur.
 - [x] An **AI Notes** tab holds the section's AI analysis notes: an editable textarea (markdown), autosaved and draft-protected like the content, with a **Generate Analysis** button that fills the notes from the section content and the book's attributes (asking for confirmation before overwriting existing notes). Only shown for text sections.
-- [x] An **AI actions menu** (sparkles icon) in the editor toolbar offers **Continue**, **Summarize**, **Improve** and **Brainstorm**; each action runs on demand and shows its result in a dialog with **Insert at Cursor** (into the content), **Save to AI Notes** and **Discard** — nothing is written into the manuscript without explicit confirmation.
+- [x] An **AI actions menu** (sparkles icon) in the editor toolbar offers **Continue**, **Summarize**, **Improve** and **Brainstorm**; each action runs on demand and shows its result in a dialog with **Insert at Cursor** (into the content), **Save to AI Notes** and **Discard** — nothing is written into the manuscript without explicit confirmation. **Improve** keeps the Edit-tab text selection across tabs, so it can be run from the Preview or AI Notes tab against the selected text.
 - [x] AI features are disabled with a clear explanation when the server has no LLM configured (see ANALYSIS.md).
 - [x] Section type can be changed via a dropdown in the header.
 - [x] Media sections have a media selector and caption textarea.
@@ -116,4 +116,4 @@ Sections are the structural building blocks of a book. They form a hierarchical 
 
 _API: `PUT /api/sections/:id` accepts `analysis` and the optimistic `revision`; `POST /api/sections/:id/analysis` regenerates the AI notes; `POST /api/sections/:id/ai-action` runs an AI action (see ANALYSIS.md)._
 
-_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-11-03_
+_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-12-01_

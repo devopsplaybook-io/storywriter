@@ -113,5 +113,19 @@ describe("CORS registration", () => {
         "https://b.example",
       );
     });
+
+    it("exposes the export filename header to cross-origin browser JS", async () => {
+      const res = await server.inject(
+        "GET",
+        "/api/status",
+        undefined,
+        undefined,
+        { origin: "https://a.example" },
+      );
+      expect(res.statusCode).toBe(200);
+      expect(
+        String(res.headers["access-control-expose-headers"]).toLowerCase(),
+      ).toContain("x-filename");
+    });
   });
 });

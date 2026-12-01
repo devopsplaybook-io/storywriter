@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinia, setActivePinia } from "pinia";
-import { useBooksStore } from "../stores/books";
+import {
+  ExtractExportErrorMessage,
+  useBooksStore,
+} from "../stores/books";
 
 vi.mock("../utils/api", () => ({
   default: {
@@ -88,6 +91,75 @@ describe("books store — exportBook", () => {
       responseType: "blob",
       params: { format: "targz", include: "content" },
     });
+  });
+
+  it("revokes the object URL on a delay, not synchronously after the click", async () => {
+    vi.useFakeTimers();
+    try {
+      mockDownload();
+      mockedApi.get.mockResolvedValueOnce({
+        data: new Blob(["x"]),
+        headers: { "x-filename": "book.tar.gz" },
+      });
+      const store = useBooksStore();
+      await store.exportBook("b1", "targz");
+      expect(window.URL.revokeObjectURL).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(4000);
+      expect(window.URL.revokeObjectURL).toHaveBeenCalledWith("blob:mock-url");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("books store — export error handling", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    mockedApi.get.mockReset();
+    vi.restoreAllMocks();
+  });
+
+  it("extracts the error message from a Blob JSON body", async () => {
+    const blob = new Blob([
+      JSON.stringify({ error: "Book too large to export as targz" }),
+    ]);
+    await expect(ExtractExportErrorMessage(blob)).resolves.toBe(
+      "Book too large to export as targz",
+    );
+  });
+
+  it("returns null for a non-JSON Blob and for undefined", async () => {
+    await expect(
+      ExtractExportErrorMessage(new Blob(["not json"])),
+    ).resolves.toBeNull();
+    await expect(ExtractExportErrorMessage(undefined)).resolves.toBeNull();
+  });
+
+  it("rethrows an ExportError with the server message on a 413", async () => {
+    mockDownload();
+    mockedApi.get.mockRejectedValueOnce({
+      response: {
+        status: 413,
+        data: new Blob([
+          JSON.stringify({ error: "Book too large to export as targz" }),
+        ]),
+      },
+    });
+    const store = useBooksStore();
+    await expect(store.exportBook("b1", "targz")).rejects.toMatchObject({
+      name: "ExportError",
+      message: "Book too large to export as targz",
+    });
+  });
+
+  it("rethrows the original error when the body is not a JSON error", async () => {
+    mockDownload();
+    const original = {
+      response: { status: 500, data: new Blob(["<html>oops</html>"]) },
+    };
+    mockedApi.get.mockRejectedValueOnce(original);
+    const store = useBooksStore();
+    await expect(store.exportBook("b1", "targz")).rejects.toBe(original);
   });
 });
 
