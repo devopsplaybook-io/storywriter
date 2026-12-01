@@ -11,7 +11,8 @@ Attributes are book-level metadata used to drive the consistency of the book. Th
 
 ## Management
 
-- [x] The user can add as many attributes as they want to a book.
+- [x] The user can add as many attributes as they want to a book. Creating an
+  attribute requires `bookId`; a missing body or `bookId` is rejected with `400`.
 - [x] Each attribute has a title and a text content (markdown supported).
 - [x] Attributes are edited inline with collapsible cards:
   - [x] Collapsed view shows title and action icons.
@@ -31,4 +32,4 @@ Attributes are book-level metadata used to drive the consistency of the book. Th
 
 - [x] When a book is deleted, all its attributes are also deleted.
 
-_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-10-24_
+_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-12-01_

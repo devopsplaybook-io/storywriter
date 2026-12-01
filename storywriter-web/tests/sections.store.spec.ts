@@ -401,3 +401,59 @@ describe("sections store — optimistic revision", () => {
     expect(store.sections[1].type).toBe("media");
   });
 });
+
+describe("sections store — duplicate", () => {
+  beforeEach(() => {
+    setActivePinia(createPinia());
+    mockedApi.get.mockReset();
+    mockedApi.post.mockReset();
+    mockedApi.put.mockReset();
+  });
+
+  it("posts the copy request and refreshes the order from the server", async () => {
+    const store = useSectionsStore();
+    seedSections(store);
+    const copy = {
+      ...store.sections[1],
+      id: "copy",
+      title: "Chapter 1 (copy)",
+      orderIndex: 1,
+    };
+    mockedApi.post.mockResolvedValueOnce({ data: copy });
+    mockedApi.get.mockResolvedValueOnce({
+      data: [
+        { ...store.sections[0] },
+        { ...store.sections[1] },
+        copy,
+        { ...store.sections[2], orderIndex: 2 },
+      ],
+    });
+
+    const result = await store.duplicate("s2");
+
+    expect(mockedApi.post).toHaveBeenCalledWith("/sections/s2/copy", {
+      targetParentId: "s1",
+      orderIndex: 1,
+    });
+    expect(mockedApi.get).toHaveBeenCalledWith("/sections", {
+      params: { bookId: "b1" },
+    });
+    expect(result.id).toBe("copy");
+    expect(store.getChildren("s1").map((s) => s.id)).toEqual([
+      "s2",
+      "copy",
+      "s3",
+    ]);
+    expect(mockedApi.put).not.toHaveBeenCalled();
+  });
+
+  it("returns null for the root section without calling the API", async () => {
+    const store = useSectionsStore();
+    seedSections(store);
+
+    const result = await store.duplicate("s1");
+
+    expect(result).toBeNull();
+    expect(mockedApi.post).not.toHaveBeenCalled();
+  });
+});

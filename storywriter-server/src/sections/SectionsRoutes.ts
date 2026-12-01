@@ -74,6 +74,23 @@ export class SectionsRoutes {
       res.status(502).send({ error: AI_PROVIDER_ERROR_MESSAGE });
     }
 
+    // Numeric order fields accept JSON numbers and numeric strings (API-token
+    // scripts send strings); anything else, including a missing field, is
+    // rejected instead of reaching the database.
+    function orderIndexFromBody(body: any): number | null {
+      const raw = body?.orderIndex;
+      if (
+        raw === undefined ||
+        raw === null ||
+        raw === "" ||
+        typeof raw === "boolean"
+      ) {
+        return null;
+      }
+      const value = Number(raw);
+      return Number.isFinite(value) ? Math.floor(value) : null;
+    }
+
     // ==================== LIST SECTIONS BY BOOK ====================
     interface ListByBook extends RequestGenericInterface {
       Querystring: { bookId: string };
@@ -264,12 +281,13 @@ export class SectionsRoutes {
         return res.status(404).send({ error: "Section Not Found" });
       }
       if (!(await CheckBookAccess(req, res, section.bookId, "write"))) return;
+      const body = req.body || {};
 
-      if (req.body.type !== undefined && !IsSectionType(req.body.type)) {
+      if (body.type !== undefined && !IsSectionType(body.type)) {
         return res.status(400).send({ error: "Invalid section type" });
       }
-      if (req.body.type !== undefined && req.body.type !== section.type) {
-        if (section.parentId === null && req.body.type !== "container") {
+      if (body.type !== undefined && body.type !== section.type) {
+        if (section.parentId === null && body.type !== "container") {
           return res
             .status(400)
             .send({ error: "The root section must stay a container" });
@@ -287,8 +305,8 @@ export class SectionsRoutes {
         }
       }
 
-      if (req.body.mediaId) {
-        const media = await MediaDataGet(req.body.mediaId);
+      if (body.mediaId) {
+        const media = await MediaDataGet(body.mediaId);
         if (!media || media.bookId !== section.bookId) {
           return res
             .status(400)
@@ -304,12 +322,12 @@ export class SectionsRoutes {
         mediaId: section.mediaId,
         caption: section.caption,
       };
-      if (req.body.type !== undefined) section.type = req.body.type;
-      if (req.body.title !== undefined) section.title = req.body.title;
-      if (req.body.content !== undefined) section.content = req.body.content;
-      if (req.body.analysis !== undefined) section.analysis = req.body.analysis;
-      if (req.body.mediaId !== undefined) section.mediaId = req.body.mediaId;
-      if (req.body.caption !== undefined) section.caption = req.body.caption;
+      if (body.type !== undefined) section.type = body.type;
+      if (body.title !== undefined) section.title = body.title;
+      if (body.content !== undefined) section.content = body.content;
+      if (body.analysis !== undefined) section.analysis = body.analysis;
+      if (body.mediaId !== undefined) section.mediaId = body.mediaId;
+      if (body.caption !== undefined) section.caption = body.caption;
       const changed =
         section.type !== previous.type ||
         section.title !== previous.title ||
@@ -322,11 +340,11 @@ export class SectionsRoutes {
         // (backwards-compatible for API-token scripts).
         if (changed) {
           await DbUtilsTransaction(async () => {
-            await SectionsDataUpdate(section, req.body.revision);
+            await SectionsDataUpdate(section, body.revision);
             await BookContentVersionBump(section.bookId);
           });
         } else {
-          await SectionsDataUpdate(section, req.body.revision);
+          await SectionsDataUpdate(section, body.revision);
         }
       } catch (error) {
         if (error instanceof SectionsConflictError) {
@@ -387,7 +405,11 @@ export class SectionsRoutes {
           .status(400)
           .send({ error: "AI actions are only available for text sections" });
       }
-      if (!isAiActionId(req.body.action)) {
+      const action = req.body?.action;
+      if (!action) {
+        return res.status(400).send({ error: "Missing: action" });
+      }
+      if (!isAiActionId(action)) {
         return res.status(400).send({ error: "Unknown AI action" });
       }
       const guard = LlmRequestAcquire(user?.id, config);
@@ -397,8 +419,8 @@ export class SectionsRoutes {
       try {
         const text = await SectionAiActionGenerate(
           section,
-          req.body.action,
-          req.body.selection,
+          action,
+          req.body?.selection,
         );
         return res.status(200).send({ text });
       } catch (error) {
@@ -419,9 +441,13 @@ export class SectionsRoutes {
         return res.status(404).send({ error: "Section Not Found" });
       }
       if (!(await CheckBookAccess(req, res, section.bookId, "write"))) return;
-      if (section.orderIndex !== req.body.orderIndex) {
+      const orderIndex = orderIndexFromBody(req.body);
+      if (orderIndex === null) {
+        return res.status(400).send({ error: "Missing or invalid: orderIndex" });
+      }
+      if (section.orderIndex !== orderIndex) {
         await DbUtilsTransaction(async () => {
-          await SectionsDataUpdateOrder(req.params.id, req.body.orderIndex);
+          await SectionsDataUpdateOrder(req.params.id, orderIndex);
           await BookContentVersionBump(section.bookId);
         });
       }
@@ -442,6 +468,10 @@ export class SectionsRoutes {
 
       if (!req.body?.parentId) {
         return res.status(400).send({ error: "Missing: parentId" });
+      }
+      const orderIndex = orderIndexFromBody(req.body);
+      if (orderIndex === null) {
+        return res.status(400).send({ error: "Missing or invalid: orderIndex" });
       }
       // Only container sections can have children
       const targetParent = await SectionsDataGet(req.body.parentId);
@@ -472,22 +502,18 @@ export class SectionsRoutes {
 
       const changed =
         section.parentId !== req.body.parentId ||
-        section.orderIndex !== req.body.orderIndex;
+        section.orderIndex !== orderIndex;
       if (changed) {
         await DbUtilsTransaction(async () => {
           await SectionsDataMove(
             req.params.id,
             req.body.parentId,
-            req.body.orderIndex,
+            orderIndex,
           );
           await BookContentVersionBump(section.bookId);
         });
       } else {
-        await SectionsDataMove(
-          req.params.id,
-          req.body.parentId,
-          req.body.orderIndex,
-        );
+        await SectionsDataMove(req.params.id, req.body.parentId, orderIndex);
       }
       return res.status(200).send({});
     });
@@ -504,8 +530,13 @@ export class SectionsRoutes {
       }
       if (!(await CheckBookAccess(req, res, section.bookId, "write"))) return;
 
+      const body = req.body || {};
       if (!req.body?.targetParentId) {
         return res.status(400).send({ error: "Missing: targetParentId" });
+      }
+      const orderIndex = orderIndexFromBody(body);
+      if (orderIndex === null) {
+        return res.status(400).send({ error: "Missing or invalid: orderIndex" });
       }
       // Only container sections can have children
       const targetParent = await SectionsDataGet(req.body.targetParentId);
@@ -547,7 +578,7 @@ export class SectionsRoutes {
         const copy = await SectionsDataCopy(
           req.params.id,
           req.body.targetParentId,
-          req.body.orderIndex,
+          orderIndex,
         );
         return res.status(201).send(copy.toTransportJson());
       } catch (err) {

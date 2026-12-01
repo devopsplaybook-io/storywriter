@@ -141,7 +141,7 @@ export class BooksRoutes {
           code: AUTH_ERROR_CODE_UNAUTHENTICATED,
         });
       }
-      if (!req.body.name) {
+      if (!req.body?.name) {
         return res.status(400).send({ error: "Missing: Name" });
       }
 
@@ -199,13 +199,13 @@ export class BooksRoutes {
         description: book.description,
         writingGoal: book.writingGoal,
       };
-      if (req.body.name !== undefined) book.name = req.body.name;
-      if (req.body.description !== undefined)
-        book.description = req.body.description;
-      if (req.body.writingGoal !== undefined)
+      const body = req.body || {};
+      if (body.name !== undefined) book.name = body.name;
+      if (body.description !== undefined) book.description = body.description;
+      if (body.writingGoal !== undefined)
         book.writingGoal = Math.max(
           0,
-          Math.floor(Number(req.body.writingGoal) || 0),
+          Math.floor(Number(body.writingGoal) || 0),
         );
       const changed =
         book.name !== previous.name ||
@@ -268,13 +268,10 @@ export class BooksRoutes {
         return res.status(404).send({ error: "Book Not Found" });
       }
       if (!(await CheckBookOwnerOrAdmin(req, res, req.params.id, book))) return;
-      if (!req.body.userId || !req.body.permission) {
+      if (!req.body?.userId || !req.body?.permission) {
         return res.status(400).send({ error: "Missing: userId or permission" });
       }
-      if (
-        req.body.permission !== "read" &&
-        req.body.permission !== "write"
-      ) {
+      if (req.body.permission !== "read" && req.body.permission !== "write") {
         return res.status(400).send({ error: "Invalid: permission" });
       }
       if (book.ownerId && req.body.userId === book.ownerId) {

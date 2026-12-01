@@ -20,9 +20,9 @@ more of them.
   the book and its root section are created in one transaction.
 - [x] The user can rename the property, add option names and remove option
   names; the server stores the options as a JSON array.
-- [x] Removing an option also removes it from every section that carried it:
-  assignments are cleaned up on update, and a row whose value becomes empty is
-  deleted.
+- [x] Every change to the options list — including renames and same-length
+  replacements — cleans assignments that no longer match a valid option: a row
+  whose value becomes empty is deleted.
 - [x] Deleting the property deletes its section assignments (cascade).
 
 ## Section Values
@@ -46,6 +46,9 @@ _API: `GET /api/properties?bookId=…`, `POST /api/properties`,
 `PUT /api/properties/section/:sectionId` (`{ propertyId, value }`) and
 `DELETE /api/properties/section/:sectionId/:propertyId`._
 
+Write requests without a body or without the required `bookId` are rejected
+with `400`.
+
 ## Typed Properties (not implemented)
 
 The following design is **not implemented**. Only `section-type` exists in the
@@ -55,4 +58,4 @@ data model and API; the panel offers no controls for other kinds.
 - [ ] Per-type value inputs (text/number fields, checkbox, option dropdown).
 - [ ] Typed metadata in exports.
 
-_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-11-03_
+_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-12-01_

@@ -353,6 +353,14 @@ export async function SectionsDataCopy(
     );
   }
 
+  // The requested index is the insertion slot among the target parent's
+  // children before the copy; out-of-range values clamp to the list bounds.
+  const siblingCount = all.filter((s) => s.parentId === targetParentId).length;
+  const insertIndex = Math.max(
+    0,
+    Math.min(Math.floor(Number(orderIndex) || 0), siblingCount),
+  );
+
   // Subtree is parent-first, so a copy's parent copy already exists.
   const copies = new Map<string, Section>();
   const rows = subtree.map((original) => {
@@ -368,7 +376,7 @@ export async function SectionsDataCopy(
     copy.mediaId = original.mediaId;
     copy.caption = original.caption;
     copy.orderIndex =
-      original.id === sourceId ? orderIndex : original.orderIndex;
+      original.id === sourceId ? insertIndex : original.orderIndex;
     copies.set(original.id, copy);
     return copy;
   });
@@ -389,6 +397,13 @@ export async function SectionsDataCopy(
   // Sections and their labels are inserted atomically: a failed copy leaves
   // no partial tree and no orphaned assignments.
   await DbUtilsTransaction(async () => {
+    // Shift existing siblings so the copy lands at the requested slot and
+    // orderIndex values stay unique.
+    await DbUtilsExecSQL(SQL_QUERIES.SHIFT_SIBLINGS[DbUtilsGetType()], [
+      targetParentId,
+      source.bookId,
+      insertIndex,
+    ]);
     await SectionsDataAddMany(rows);
     if (copiedValues.length > 0) {
       const placeholders = copiedValues.map(() => "(?, ?, ?)").join(", ");
@@ -495,5 +510,11 @@ const SQL_QUERIES = {
       'UPDATE sections SET "parentId" = $1, "orderIndex" = $2, "dateUpdated" = $3 WHERE "id" = $4',
     sqlite:
       "UPDATE sections SET parentId = ?, orderIndex = ?, dateUpdated = ? WHERE id = ?",
+  },
+  SHIFT_SIBLINGS: {
+    postgres:
+      'UPDATE sections SET "orderIndex" = "orderIndex" + 1 WHERE "parentId" = $1 AND "bookId" = $2 AND "orderIndex" >= $3',
+    sqlite:
+      "UPDATE sections SET orderIndex = orderIndex + 1 WHERE parentId = ? AND bookId = ? AND orderIndex >= ?",
   },
 };

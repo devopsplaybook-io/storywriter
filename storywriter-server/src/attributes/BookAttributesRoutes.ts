@@ -45,11 +45,15 @@ export class BookAttributesRoutes {
       Body: { bookId: string; title?: string; content?: string };
     }
     fastify.post<PostAttr>("/", async (req, res) => {
-      if (!(await CheckBookAccess(req, res, req.body.bookId, "write"))) return;
+      const bookId = req.body?.bookId;
+      if (!bookId) {
+        return res.status(400).send({ error: "Missing: bookId" });
+      }
+      if (!(await CheckBookAccess(req, res, bookId, "write"))) return;
       const attr = new BookAttribute();
-      attr.bookId = req.body.bookId;
-      attr.title = req.body.title || "New Attribute";
-      attr.content = req.body.content || "";
+      attr.bookId = bookId;
+      attr.title = req.body?.title || "New Attribute";
+      attr.content = req.body?.content || "";
       await DbUtilsTransaction(async () => {
         await BookAttributesDataAdd(attr);
         await BookContentVersionBump(attr.bookId);
@@ -68,9 +72,10 @@ export class BookAttributesRoutes {
         return res.status(404).send({ error: "Attribute Not Found" });
       }
       if (!(await CheckBookAccess(req, res, attr.bookId, "write"))) return;
+      const body = req.body || {};
       const previous = { title: attr.title, content: attr.content };
-      if (req.body.title !== undefined) attr.title = req.body.title;
-      if (req.body.content !== undefined) attr.content = req.body.content;
+      if (body.title !== undefined) attr.title = body.title;
+      if (body.content !== undefined) attr.content = body.content;
       const changed =
         attr.title !== previous.title || attr.content !== previous.content;
       if (changed) {

@@ -95,4 +95,103 @@ describe("Sections — copy duplicates section-type labels", () => {
     expect(await readValue(partCopy.id)).toBe("Chapter");
     expect(await readValue(sceneCopy.id)).toBe("Chapter,Scene");
   });
+
+  async function addSectionAt(
+    parentId: string,
+    title: string,
+    orderIndex: number,
+    type = "text",
+  ) {
+    const res = await server.inject("POST", "/api/sections", owner.token, {
+      bookId,
+      parentId,
+      type,
+      title,
+      orderIndex,
+    });
+    expect(res.statusCode).toBe(201);
+    return JSON.parse(res.body);
+  }
+
+  async function siblingOrder(
+    parentId: string,
+  ): Promise<{ id: string; orderIndex: number }[]> {
+    return server.query(
+      'SELECT "id", "orderIndex" FROM sections WHERE "parentId" = ? ORDER BY "orderIndex"',
+      [parentId],
+    );
+  }
+
+  async function orderedContainer() {
+    const root = await server.getRootSection(owner.token, bookId);
+    const container = await addSectionAt(root.id, "Ordered", 0, "container");
+    const a = await addSectionAt(container.id, "A", 0);
+    const b = await addSectionAt(container.id, "B", 1);
+    const c = await addSectionAt(container.id, "C", 2);
+    return { container, items: [a, b, c] };
+  }
+
+  it.each([0, 1, 2])(
+    "copy at position %i yields unique contiguous sibling indices",
+    async (position) => {
+      const { container, items } = await orderedContainer();
+      const source = items[position];
+
+      const res = await server.inject(
+        "POST",
+        `/api/sections/${source.id}/copy`,
+        owner.token,
+        { targetParentId: container.id, orderIndex: position },
+      );
+      expect(res.statusCode).toBe(201);
+      const copy = JSON.parse(res.body);
+
+      const rows = await siblingOrder(container.id);
+      expect(rows.map((r) => r.orderIndex)).toEqual([0, 1, 2, 3]);
+      expect(rows[position].id).toBe(copy.id);
+    },
+  );
+
+  it("clamps an out-of-range index to the end of the sibling list", async () => {
+    const { container, items } = await orderedContainer();
+
+    const res = await server.inject(
+      "POST",
+      `/api/sections/${items[2].id}/copy`,
+      owner.token,
+      { targetParentId: container.id, orderIndex: 99 },
+    );
+    expect(res.statusCode).toBe(201);
+    const copy = JSON.parse(res.body);
+
+    const rows = await siblingOrder(container.id);
+    expect(rows.map((r) => r.orderIndex)).toEqual([0, 1, 2, 3]);
+    expect(rows[3].id).toBe(copy.id);
+  });
+
+  it("copies a deep subtree into a parent with existing siblings without collisions", async () => {
+    const root = await server.getRootSection(owner.token, bookId);
+    const container = await addSectionAt(root.id, "Deep", 0, "container");
+    const a = await addSectionAt(container.id, "A", 0, "container");
+    await addSectionAt(a.id, "X", 0);
+    await addSectionAt(a.id, "Y", 1);
+    const b = await addSectionAt(container.id, "B", 1);
+
+    const res = await server.inject(
+      "POST",
+      `/api/sections/${a.id}/copy`,
+      owner.token,
+      { targetParentId: container.id, orderIndex: 1 },
+    );
+    expect(res.statusCode).toBe(201);
+    const copy = JSON.parse(res.body);
+
+    const rows = await siblingOrder(container.id);
+    expect(rows.map((r) => r.orderIndex)).toEqual([0, 1, 2]);
+    expect(rows[1].id).toBe(copy.id);
+    expect(rows[2].id).toBe(b.id);
+
+    const childRows = await siblingOrder(copy.id);
+    expect(childRows.map((r) => r.orderIndex)).toEqual([0, 1]);
+  });
 });

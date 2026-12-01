@@ -172,11 +172,15 @@ export const useSectionsStore = defineStore("sections", {
       }
     },
 
-    async copy(id: string, targetParentId: string, orderIndex: number) {
+    async duplicate(id: string) {
+      const source = this.sections.find((s) => s.id === id);
+      if (!source || !source.parentId) return null;
       const res = await api.post(`/sections/${id}/copy`, {
-        targetParentId,
-        orderIndex,
+        targetParentId: source.parentId,
+        orderIndex: source.orderIndex + 1,
       });
+      // The server shifts the siblings, so a full refresh is the source of
+      // truth for the new ordering.
       await this.fetchByBook(res.data.bookId);
       return res.data;
     },

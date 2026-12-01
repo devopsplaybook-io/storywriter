@@ -109,6 +109,7 @@ Sections are the structural building blocks of a book. They form a hierarchical 
 - [x] The root section cannot be moved, and a section cannot be moved into its own subtree.
 - [x] A tree node context menu (also via right-click) offers rename, duplicate, move to… and delete.
 - [x] Duplicating a section copies it with its whole subtree, keeping type, media, caption and the section-type labels of every copied section; the copy is inserted right after the original.
+- [x] The copy position is assigned server-side inside the copy transaction: siblings at or after the requested index shift by one, so `orderIndex` values stay unique and contiguous and the copy lands at the requested slot (the web duplicates right after the original).
 - [x] Copying into the section's own subtree, across books, or copying the root is rejected with `400`.
 - [x] Copy is bounded (`MAX_COPY_NODES = 1000`, `MAX_COPY_DEPTH = 100`) and inserted as one batched multi-row INSERT, together with the copied labels, in a single transaction, so a failed copy leaves no partial tree and no orphaned assignments.
 - [x] Duplicated sections start with **empty AI notes** (regenerable content is not copied).
