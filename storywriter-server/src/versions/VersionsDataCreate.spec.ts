@@ -137,6 +137,37 @@ describe("Version creation", () => {
       writingGoal: 1234,
     });
   });
+
+  it("removes the version media directory when the insert fails", async () => {
+    const bookId = await createBook("Failed Insert Versions");
+    const upload = await server.uploadMedia(
+      user.token,
+      bookId,
+      "pic.png",
+      Buffer.from([0x89, 0x50, 0x4e, 0x47]),
+      "image/png",
+    );
+    expect(upload.statusCode).toBe(201);
+
+    execSQLMock.mockImplementationOnce(async () => {
+      throw new Error("insert boom");
+    });
+
+    await expect(
+      VersionsDataCreate(bookId, "fail", server.config),
+    ).rejects.toThrow("insert boom");
+
+    const versionsRoot = path.join(
+      server.config.DATA_DIR,
+      "media",
+      bookId,
+      "versions",
+    );
+    const remaining = fs.existsSync(versionsRoot)
+      ? fs.readdirSync(versionsRoot)
+      : [];
+    expect(remaining).toEqual([]);
+  });
 });
 
 describe("IsUniqueViolation", () => {

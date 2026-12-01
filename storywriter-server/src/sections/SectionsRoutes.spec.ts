@@ -154,7 +154,7 @@ describe("Bulk section reorder", () => {
       outsider.token,
       { parentId: rootId, sectionIds: current },
     );
-    expect(res.statusCode).toBe(403);
+    expect(res.statusCode).toBe(404);
   });
 
   it("rolls back every order change when one statement fails", async () => {

@@ -29,7 +29,7 @@ Books are the top-level organizational unit in Storywriter. Each book represents
 - [x] Users with **read** access can view the book but not edit sections or content.
 - [x] Users with **write** access can edit sections, attributes, and properties.
 - [x] Access is managed via a dialog accessible from the books list.
-- [x] Every book-scoped GET requires at least read access; an unauthenticated request returns `401`, a missing book `404` and an unauthorized one `403` consistently.
+- [x] Every book-scoped GET requires at least read access; an unauthenticated request returns `401`; a missing book **and** a book the caller cannot access both return `404` (no existence leak); `403` is only returned when the caller can read the book but lacks the required write access (`Write Access Required`).
 
 ## Data Model
 
@@ -49,5 +49,7 @@ Books are the top-level organizational unit in Storywriter. Each book represents
 - [x] Restoring a version restores the captured book metadata together with the content, atomically in one transaction.
 - [x] Legacy snapshots without book metadata still restore: their content is restored and the current book metadata is left unchanged.
 - [x] Version numbers are unique per book (`UNIQUE(bookId, versionNumber)`); concurrent creations retry number allocation instead of silently sharing a number.
+- [x] A failed version creation (insert error) removes the version's media directory before rethrowing; a successful creation keeps it — no orphaned version media.
+- [x] Version list/metadata/snapshot reads surface storage errors as `500` (logged) instead of masking them as `[]`/`404`; a genuinely missing version id still returns `404`.
 
-_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-11-03_
+_Implementation: [x]=Done [~]=Partial [ ]=Not Started | Last spec review: 2026-12-01_
