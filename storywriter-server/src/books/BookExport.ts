@@ -244,11 +244,9 @@ export async function BookImportRun(
     try {
       await tar.list({
         file: archivePath,
-        gzip: true,
         strict: true,
-        preservePaths: false,
         maxDecompressionRatio: IMPORT_LIMITS.MAX_GZIP_RATIO,
-        onReadEntry: (entry) => {
+        onEntry: (entry) => {
           entries.push({
             path: entry.path,
             size: entry.size,
@@ -268,7 +266,6 @@ export async function BookImportRun(
       await tar.extract({
         file: archivePath,
         cwd: tmpDir,
-        gzip: true,
         strict: true,
         preservePaths: false,
         maxDecompressionRatio: IMPORT_LIMITS.MAX_GZIP_RATIO,

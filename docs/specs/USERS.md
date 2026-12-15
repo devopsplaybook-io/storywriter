@@ -24,7 +24,7 @@
 - [x] Every login-code response carries `Cache-Control: no-store`. Codes, request tokens and session tokens are never logged.
 - [x] The UI (login page and Settings) hides the feature unless the server reports it available via `GET /api/users/login-codes/capabilities`; when the flag is off those routes are not mounted (404) and the web app falls back to password login only.
 - [x] Login-code traffic (create/poll/preview/approve/cancel) is not counted by the failed-password login throttle; password login and its throttle semantics are unchanged.
-- [x] Requires the `users_login_codes` table, shipped as migration `init-0011` for both SQLite and PostgreSQL and applied at boot even while the flag is off.
+- [x] Requires the `users_login_codes` table, shipped as migration `init-0011` for both SQLite and PostgreSQL and applied at boot even while the flag is off. Its `previousCodeHash` index (common-utils 2.17) comes with `init-0012`.
 
 ## Password Change
 
