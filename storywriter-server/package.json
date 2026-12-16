@@ -1,6 +1,6 @@
 {
   "name": "storywriter-server",
-  "version": "0.25.1",
+  "version": "0.26.0",
   "author": "",
   "license": "MIT",
   "scripts": {
@@ -13,8 +13,9 @@
     "dev:test": "NODE_ENV=dev jest --watch --config='jest.config.js'"
   },
   "dependencies": {
-    "@devopsplaybook.io/common-utils": "^2.18.1",
-    "@devopsplaybook.io/otel-utils-fastify": "^1.14.2",
+    "@devopsplaybook.io/common-utils": "^2.24.0",
+    "@devopsplaybook.io/otel-utils": "^1.22.0",
+    "@devopsplaybook.io/otel-utils-fastify": "^1.15.0",
     "@fastify/compress": "^9.4.2",
     "@fastify/cors": "^11.4.3",
     "@fastify/multipart": "^10.1.10",

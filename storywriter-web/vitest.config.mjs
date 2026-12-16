@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     environment: "happy-dom",
     globals: false,
+    setupFiles: ["tests/setup.ts"],
     // e2e/** is Playwright's testDir (run via `playwright test`), not vitest
     exclude: [...defaultExclude, "e2e/**"],
     // common-web ships raw .vue/.ts sources that must go through Vite's
