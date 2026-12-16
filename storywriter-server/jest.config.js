@@ -20,4 +20,5 @@ module.exports = {
   },
   testMatch: ["/**/src/**/*.spec.(ts|js)"],
   testEnvironment: "node",
+  setupFilesAfterEnv: ["<rootDir>/jest.setup.ts"],
 };

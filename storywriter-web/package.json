@@ -12,6 +12,7 @@
     "pretest": "playwright install chromium"
   },
   "devDependencies": {
+    "@devopsplaybook.io/common-utils": "^2.24.0",
     "@eslint/js": "^10.0.1",
     "@nuxt/eslint-config": "^1.17.0",
     "@playwright/test": "^1.66.0",
